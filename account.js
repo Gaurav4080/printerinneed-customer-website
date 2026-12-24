@@ -1,17 +1,15 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
   createUserWithEmailAndPassword,
-  getIdToken,
   getAuth,
   onAuthStateChanged,
-  reload,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -29,14 +27,12 @@ const accountButton=document.getElementById('accountButton');
 const dialog=document.getElementById('accountDialog');
 const message=document.getElementById('accountMessage');
 const usersRef=collection(db,'users');
-const ownerEmails=['aggarwalgaurav353@gmail.com','cardgraphicshisar@gmail.com'];
 let currentProfile=null;
 let currentIsAdmin=false;
 
 function setMessage(text){message.textContent=text}
 function setAdminMessage(text){document.getElementById('adminMessage').textContent=text}
 function setAuthBusy(form,busy){for(const button of form.querySelectorAll('button[type="submit"]'))button.disabled=busy}
-function isOwnerEmail(email){return ownerEmails.includes(String(email||'').toLowerCase())}
 async function ensureUserProfile(user){
   const profileRef=doc(db,'users',user.uid);
   let snapshot=await getDoc(profileRef);
@@ -73,15 +69,6 @@ function displayAccount(user,profile,isAdmin){
   accountButton.textContent='Account';
   window.setCustomerPricing({type:type==='wholesale'?'wholesale':'retail'});
 }
-function showOwnerVerification(){
-  document.getElementById('authForms').hidden=true;
-  document.getElementById('signedInPanel').hidden=false;
-  document.getElementById('verifyHeading').textContent='Verify your owner email.';
-  document.getElementById('authStatus').textContent='Open the verification link sent to your owner email, return here, and continue. Verified owner emails are added as site admins.';
-  document.getElementById('continueAccount').hidden=false;
-  document.getElementById('resendVerification').hidden=false;
-  if(!dialog.open)dialog.showModal();
-}
 async function loadWholesaleRates(){
   const snapshot=await getDocs(collection(db,'wholesalePrices'));
   const rates={};
@@ -98,13 +85,7 @@ async function refreshAccount(user){
   }
   try{
     const profileSnapshot=await ensureUserProfile(user);
-    const adminRef=doc(db,'admins',user.uid);
-    let adminSnapshot=await getDoc(adminRef);
-    if(!adminSnapshot.exists()&&user.emailVerified&&isOwnerEmail(user.email)){
-      try{await setDoc(adminRef,{createdAt:serverTimestamp()})}
-      catch(error){const afterRace=await getDoc(adminRef);if(!afterRace.exists())throw error}
-      adminSnapshot=await getDoc(adminRef);
-    }
+    const adminSnapshot=await getDoc(doc(db,'admins',user.uid));
     const profile=profileSnapshot.data();
     const isAdmin=adminSnapshot.exists();
     displayAccount(user,profile,isAdmin);
@@ -141,12 +122,32 @@ async function loadAdminPanel(){
     const rateMap={};rateSnapshot.forEach(item=>{rateMap[item.id]=item.data().price});
     renderWholesaleRateInputs(rateMap);
     const rows=document.getElementById('customerRows');rows.replaceChildren();
-    const customerDocs=userSnapshot.docs.filter(item=>!currentProfile||item.id!==auth.currentUser?.uid);
-    if(!customerDocs.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=3;cell.textContent='No customer accounts yet.';row.append(cell);rows.append(row);return}
+    const ownerSnapshot=await getDocs(collection(db,'admins'));
+    const ownerIds=new Set(ownerSnapshot.docs.map(item=>item.id));
+    const customerDocs=userSnapshot.docs;
+    if(!customerDocs.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=4;cell.textContent='No customer accounts yet.';row.append(cell);rows.append(row);return}
     for(const item of customerDocs){
       const user=item.data();const row=document.createElement('tr');
       const email=document.createElement('td');email.textContent=user.email||item.id;
       const role=document.createElement('td');role.textContent=user.customerType==='wholesale'?'Wholesale distributor':'Retail customer';
+      const ownerCell=document.createElement('td');const ownerButton=document.createElement('button');ownerButton.type='button';
+      const isOwner=ownerIds.has(item.id);ownerButton.textContent=item.id===auth.currentUser?.uid?'Current owner':isOwner?'Remove owner':'Make owner';
+      ownerButton.disabled=item.id===auth.currentUser?.uid;
+      ownerButton.addEventListener('click',async()=>{
+        ownerButton.disabled=true;
+        try{
+          if(ownerIds.has(item.id)){
+            if(!window.confirm(`Remove site owner access from ${user.email||item.id}?`))return;
+            await deleteDoc(doc(db,'admins',item.id));ownerIds.delete(item.id);ownerButton.textContent='Make owner';
+            setAdminMessage(`Removed site owner access from ${user.email||item.id}.`);
+          }else{
+            await setDoc(doc(db,'admins',item.id),{createdAt:serverTimestamp()});ownerIds.add(item.id);ownerButton.textContent='Remove owner';
+            setAdminMessage(`Granted site owner access to ${user.email||item.id}.`);
+          }
+        }catch(error){setAdminMessage(authError(error))}
+        finally{ownerButton.disabled=item.id===auth.currentUser?.uid}
+      });
+      ownerCell.append(ownerButton);
       const control=document.createElement('td');const select=document.createElement('select');
       select.setAttribute('aria-label',`Customer type for ${user.email||item.id}`);
       for(const [value,text] of [['retail','Retail'],['wholesale','Wholesale distributor']]){
@@ -161,7 +162,7 @@ async function loadAdminPanel(){
         }catch(error){select.value=user.customerType;setAdminMessage(authError(error))}
         finally{select.disabled=false}
       });
-      control.append(select);row.append(email,role,control);rows.append(row);
+      control.append(select);row.append(email,role,ownerCell,control);rows.append(row);
     }
   }catch(error){
     console.error('Could not load admin data',error);
@@ -170,7 +171,7 @@ async function loadAdminPanel(){
 }
 
 accountButton.addEventListener('click',()=>{
-  if(auth.currentUser){if(isOwnerEmail(auth.currentUser.email)&&!auth.currentUser.emailVerified){showOwnerVerification();return}showMemberArea();return}
+  if(auth.currentUser){showMemberArea();return}
   setMessage('');dialog.showModal();
 });
 document.getElementById('closeAccountDialog').addEventListener('click',()=>dialog.close());
@@ -187,9 +188,8 @@ document.getElementById('toggleAuthMode').addEventListener('click',()=>{
 document.getElementById('loginForm').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget;const data=new FormData(form);setMessage('Signing in…');setAuthBusy(form,true);
   try{
-    const credential=await signInWithEmailAndPassword(auth,String(data.get('email')).trim(),String(data.get('password')));
-    if(isOwnerEmail(credential.user.email)&&!credential.user.emailVerified){await sendEmailVerification(credential.user);showOwnerVerification()}
-    else{dialog.close();showMemberArea()}
+    await signInWithEmailAndPassword(auth,String(data.get('email')).trim(),String(data.get('password')));
+    dialog.close();showMemberArea();
   }
   catch(error){setMessage(authError(error))}
   finally{setAuthBusy(form,false)}
@@ -202,11 +202,6 @@ document.getElementById('signupForm').addEventListener('submit',async event=>{
   try{
     const credential=await createUserWithEmailAndPassword(auth,String(data.get('email')).trim(),password);
     await ensureUserProfile(credential.user);
-    if(isOwnerEmail(credential.user.email)){
-      await sendEmailVerification(credential.user);
-      showOwnerVerification();
-      return;
-    }
     dialog.close();showMemberArea();
   }catch(error){setMessage(authError(error))}
   finally{setAuthBusy(form,false)}
@@ -218,25 +213,6 @@ document.getElementById('forgotPassword').addEventListener('click',async()=>{
   catch(error){setMessage(authError(error))}
 });
 document.getElementById('signOutButton').addEventListener('click',()=>signOut(auth));
-document.getElementById('continueAccount').addEventListener('click',async()=>{
-  const user=auth.currentUser;
-  if(!user){setMessage('Sign in to the owner account first.');return}
-  const button=document.getElementById('continueAccount');button.disabled=true;setMessage('Checking email verification…');
-  try{
-    await reload(user);
-    await getIdToken(user,true);
-    if(!user.emailVerified){setMessage('The email is not verified yet. Open the verification link, then try again.');return}
-    await refreshAccount(user);
-    if(currentIsAdmin){dialog.close();showMemberArea();setMessage('Owner access is active.')}
-    else setMessage('Verified, but this email is not on the owner list.');
-  }catch(error){setMessage(authError(error))}
-  finally{button.disabled=false}
-});
-document.getElementById('resendVerification').addEventListener('click',async()=>{
-  if(!auth.currentUser){setMessage('Sign in to the owner account first.');return}
-  try{await sendEmailVerification(auth.currentUser);setMessage('A new verification email has been sent.')}
-  catch(error){setMessage(authError(error))}
-});
 document.getElementById('saveWholesaleRates').addEventListener('click',async()=>{
   const inputs=[...document.querySelectorAll('[data-wholesale-rate]')];
   if(inputs.some(input=>input.value.trim()===''||!Number.isFinite(Number(input.value))||Number(input.value)<0)){

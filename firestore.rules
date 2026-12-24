@@ -15,19 +15,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.customerType == 'wholesale';
     }
 
-    function isVerifiedSiteOwner(uid) {
-      return signedIn()
-        && request.auth.uid == uid
-        && request.auth.token.email in ['aggarwalgaurav353@gmail.com', 'cardgraphicshisar@gmail.com']
-        && request.auth.token.email_verified == true;
-    }
-
     match /admins/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow create: if isVerifiedSiteOwner(uid)
-        && !exists(/databases/$(database)/documents/admins/$(uid))
-        && request.resource.data.keys().hasOnly(['createdAt']);
-      allow list, update, delete: if false;
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt is timestamp;
+      allow update: if false;
+      allow delete: if isAdmin() && request.auth.uid != uid;
     }
 
     match /users/{uid} {
