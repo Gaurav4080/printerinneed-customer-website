@@ -87,7 +87,7 @@ async function loadCatalog(){
 function slugify(value){return String(value).toLowerCase().trim().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)}
 async function seedStarterProducts(){
   if(catalogItems.length)return;
-  await Promise.all(starterProducts.map(product=>setDoc(doc(db,'products',product.id),{...product,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})));
+  await Promise.all(starterProducts.map(({id,...product})=>setDoc(doc(db,'products',id),{...product,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})));
   await loadCatalog();
 }
 async function refreshAccount(user){
