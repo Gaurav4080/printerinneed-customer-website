@@ -1,6 +1,6 @@
 # Printerinneed storefront
 
-A responsive, static storefront preview for Printerinneed. It includes a searchable print catalog, quantity controls, and a quote summary that drafts an enquiry in the visitor’s email app.
+A responsive, static storefront for Printerinneed. It includes a searchable print catalog, quantity controls, a quote list saved in the visitor’s browser, and enquiry drafts for email and WhatsApp.
 
 ## Preview locally
 
@@ -30,7 +30,7 @@ Replace `ACCOUNT/REPOSITORY` with the repository path GitHub gives you. Add a ca
 ## Before launch
 
 - Confirm the example product rates in `app.js` and update the preview-rate note in `index.html`.
-- Replace the sample email address in `index.html` and `app.js` with the monitored business address.
+- Confirm the business WhatsApp number in `app.js` before launch. The current number is formatted with India’s `+91` country code.
 - Add the final public URL, canonical link, sitemap, and a branded social preview image once the domain is set.
 
-The quote form opens an email draft. It does not submit or store orders, accept payments, or authenticate customers.
+The email and WhatsApp actions open drafts for the customer to send. The site does not submit or store orders on a server, accept payments, or authenticate customers. Quote items are stored only in the visitor’s browser.
