@@ -41,7 +41,7 @@ The Firebase project `printerinneed-store` is registered for this site. Its defa
 
 1. Deploy auth settings and Firestore rules with `npx firebase-tools deploy --only auth,firestore:rules --project printerinneed-store`.
 2. In Firebase Authentication settings, add `gaurav4080.github.io` to Authorized domains.
-3. Create your owner account on the site. In Firebase Console → Firestore, create an empty document in the `admins` collection using that account’s Firebase Auth UID as the document ID. Admin documents cannot be created from the public site.
+3. Create an owner account with `aggarwalgaurav353@gmail.com` or `cardgraphicshisar@gmail.com` and verify that email. Verified accounts on this owner list are bootstrapped as admins automatically.
 4. Sign in with the owner account to assign retail/wholesale customer types and manage the shared wholesale rates.
 
-Only `customerType: "retail"` can be created through public registration. Firestore rules prevent a customer from changing their own type and allow only approved wholesale accounts or admins to read the wholesale rate collection. Replace the sample retail prices with confirmed prices before using quotes for sales.
+Only `customerType: "retail"` can be created through public registration. Firestore rules prevent a customer from changing their own type and allow only approved wholesale accounts or admins to read the wholesale rate collection. To add another owner, add that email to the owner allowlists in `account.js` and `firestore.rules`, then redeploy auth/rules and push the site. Replace the sample retail prices with confirmed prices before using quotes for sales.
