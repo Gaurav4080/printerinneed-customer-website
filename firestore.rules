@@ -47,5 +47,25 @@ service cloud.firestore {
         && request.resource.data.price >= 0;
       allow delete: if isAdmin();
     }
+
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'category', 'categoryOrder', 'sortOrder', 'pack', 'unit', 'retailPrice', 'active', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.category is string
+        && request.resource.data.category.size() > 0
+        && request.resource.data.categoryOrder is int
+        && request.resource.data.categoryOrder > 0
+        && request.resource.data.sortOrder is int
+        && request.resource.data.sortOrder > 0
+        && request.resource.data.pack is int
+        && request.resource.data.pack > 0
+        && request.resource.data.unit is string
+        && request.resource.data.active is bool
+        && (request.resource.data.retailPrice == null || (request.resource.data.retailPrice is number && request.resource.data.retailPrice >= 0));
+      allow delete: if isAdmin();
+    }
   }
 }

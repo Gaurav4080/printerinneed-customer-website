@@ -29,6 +29,10 @@ const message=document.getElementById('accountMessage');
 const usersRef=collection(db,'users');
 let currentProfile=null;
 let currentIsAdmin=false;
+let catalogItems=[];
+const starterProducts=[
+  ['normal-gloss-card','Normal Gloss Card'],['big-size-gloss-card','Big Size Gloss Card'],['without-lamination-card','Without Lamination Card'],['matt-lamination-card','Matt Lamination Card'],['uv-card-single-card','UV Card Single Card'],['uv-bothside-card','UV Bothside Card'],['uv-die-cut-card','UV Die Cut Card']
+].map(([id,name],index)=>({id,name,category:'Visiting Cards',categoryOrder:1,sortOrder:index+1,pack:100,unit:'pcs',retailPrice:null,active:true}));
 
 function setMessage(text){message.textContent=text}
 function setAdminMessage(text){document.getElementById('adminMessage').textContent=text}
@@ -75,6 +79,17 @@ async function loadWholesaleRates(){
   snapshot.forEach(item=>{if(typeof item.data().price==='number')rates[item.id]=item.data().price});
   return rates;
 }
+async function loadCatalog(){
+  const snapshot=await getDocs(collection(db,'products'));
+  catalogItems=snapshot.docs.map(item=>({id:item.id,...item.data()}));
+  window.setProductCatalog(catalogItems);
+}
+function slugify(value){return String(value).toLowerCase().trim().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)}
+async function seedStarterProducts(){
+  if(catalogItems.length)return;
+  await Promise.all(starterProducts.map(product=>setDoc(doc(db,'products',product.id),{...product,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})));
+  await loadCatalog();
+}
 async function refreshAccount(user){
   if(!user){
     currentProfile=null;currentIsAdmin=false;
@@ -118,9 +133,11 @@ function renderWholesaleRateInputs(savedRates={}){
 }
 async function loadAdminPanel(){
   try{
+    await seedStarterProducts();
     const [userSnapshot,rateSnapshot]=await Promise.all([getDocs(usersRef),getDocs(collection(db,'wholesalePrices'))]);
     const rateMap={};rateSnapshot.forEach(item=>{rateMap[item.id]=item.data().price});
     renderWholesaleRateInputs(rateMap);
+    renderAdminProducts();
     const rows=document.getElementById('customerRows');rows.replaceChildren();
     const ownerSnapshot=await getDocs(collection(db,'admins'));
     const ownerIds=new Set(ownerSnapshot.docs.map(item=>item.id));
@@ -169,6 +186,25 @@ async function loadAdminPanel(){
     setAdminMessage(`Could not load admin data. ${authError(error)}`);
   }
 }
+function renderAdminProducts(){
+  const body=document.getElementById('adminProductRows');body.replaceChildren();
+  const active=catalogItems.filter(item=>item.active!==false).sort((a,b)=>(a.categoryOrder||0)-(b.categoryOrder||0)||(a.sortOrder||0)-(b.sortOrder||0));
+  for(const item of active){
+    const row=document.createElement('tr');
+    for(const value of [`${item.categoryOrder||1}.${item.sortOrder||1}`,item.name,item.category,`${item.pack} ${item.unit}`,Number.isFinite(item.retailPrice)?`₹${item.retailPrice}`:'Ask for rate']){const cell=document.createElement('td');cell.textContent=value;row.append(cell)}
+    const actions=document.createElement('td');
+    const edit=document.createElement('button');edit.type='button';edit.textContent='Edit';edit.addEventListener('click',()=>{
+      const form=document.getElementById('productForm');for(const key of ['id','name','category','categoryOrder','sortOrder','pack','unit','retailPrice'])form.elements[key].value=item[key]??'';
+      document.getElementById('cancelProductEdit').hidden=false;form.scrollIntoView({behavior:'smooth',block:'center'});
+    });
+    const archive=document.createElement('button');archive.type='button';archive.textContent='Remove';archive.addEventListener('click',async()=>{
+      if(!window.confirm(`Remove ${item.name} from the public catalog?`))return;
+      archive.disabled=true;try{await updateDoc(doc(db,'products',item.id),{active:false,updatedAt:serverTimestamp()});await loadCatalog();renderAdminProducts();renderWholesaleRateInputs(await loadRateMap());setAdminMessage(`${item.name} removed from the catalog.`)}catch(error){setAdminMessage(authError(error))}finally{archive.disabled=false}
+    });actions.append(edit,archive);row.append(actions);body.append(row);
+  }
+}
+async function loadRateMap(){const snapshot=await getDocs(collection(db,'wholesalePrices'));return Object.fromEntries(snapshot.docs.map(item=>[item.id,item.data().price]))}
+function resetProductForm(){document.getElementById('productForm').reset();document.querySelector('#productForm [name="id"]').value='';document.getElementById('cancelProductEdit').hidden=true}
 
 accountButton.addEventListener('click',()=>{
   if(auth.currentUser){showMemberArea();return}
@@ -227,4 +263,15 @@ document.getElementById('saveWholesaleRates').addEventListener('click',async()=>
   finally{button.disabled=false}
 });
 
-onAuthStateChanged(auth,user=>{void refreshAccount(user)});
+loadCatalog().catch(error=>{console.error('Could not load product catalog',error);document.getElementById('productGrid').textContent='Product list is temporarily unavailable.'}).finally(()=>onAuthStateChanged(auth,user=>{void refreshAccount(user)}));
+document.getElementById('cancelProductEdit').addEventListener('click',resetProductForm);
+document.getElementById('productForm').addEventListener('submit',async event=>{
+  event.preventDefault();if(!currentIsAdmin)return;
+  const form=event.currentTarget,data=new FormData(form);const name=String(data.get('name')).trim();const id=String(data.get('id')).trim()||slugify(`${data.get('category')}-${name}`);
+  if(!id){setAdminMessage('Enter a product name and category.');return}
+  const product={name,category:String(data.get('category')).trim(),categoryOrder:Number(data.get('categoryOrder')),sortOrder:Number(data.get('sortOrder')),pack:Number(data.get('pack')),unit:String(data.get('unit')).trim(),active:true,updatedAt:serverTimestamp()};
+  const rate=String(data.get('retailPrice')).trim();product.retailPrice=rate===''?null:Number(rate);
+  if(!product.name||!product.category||![product.categoryOrder,product.sortOrder,product.pack].every(value=>Number.isInteger(value)&&value>0)||!product.unit||(rate!==''&&(!Number.isFinite(product.retailPrice)||product.retailPrice<0))){setAdminMessage('Check the product fields. Orders and minimum quantity must be positive whole numbers.');return}
+  const button=form.querySelector('[type="submit"]');button.disabled=true;
+  try{const existing=catalogItems.some(item=>item.id===id);if(!existing)product.createdAt=serverTimestamp();await setDoc(doc(db,'products',id),product,{merge:true});resetProductForm();await loadCatalog();renderAdminProducts();renderWholesaleRateInputs(await loadRateMap());setAdminMessage(`${name} saved to the catalog.`)}catch(error){setAdminMessage(authError(error))}finally{button.disabled=false}
+});

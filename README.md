@@ -27,9 +27,14 @@ Then visit `http://localhost:8000`.
 
 Replace `ACCOUNT/REPOSITORY` with the repository path GitHub gives you. Add a canonical URL and sitemap after the final Pages URL or custom domain is known.
 
+## Product catalog
+
+The public catalog is stored in the Firestore `products` collection. Product names, categories, category order, product order, minimum quantity, unit, retail rate, and active status are editable in the signed-in owner panel. Leave the retail rate blank to show “Ask for rate”. The first owner opening the panel seeds the seven Visiting Cards examples from the project notes if the catalog is empty. Product art and icons are not used in the catalog.
+
+Before using order quotes, enter confirmed retail and wholesale rates. Rates are entered per minimum quantity; the customer quantity field multiplies that minimum order.
+
 ## Before launch
 
-- Confirm the example product rates in `app.js` and update the preview-rate note in `index.html`.
 - Confirm the business WhatsApp number in `app.js` before launch. The current number is formatted with India’s `+91` country code.
 - Add the final public URL, canonical link, sitemap, and a branded social preview image once the domain is set.
 
@@ -39,9 +44,9 @@ The email and WhatsApp actions open drafts for the customer to send. The quote l
 
 The Firebase project `printerinneed-store` is registered for this site. Its default Firestore database is in `asia-south2` (Delhi), with deletion protection enabled. Firebase Authentication uses email/password, and Firestore keeps the shared wholesale price list separate from public retail prices.
 
-1. Deploy auth settings and Firestore rules with `npx firebase-tools deploy --only auth,firestore:rules --project printerinneed-store`.
+1. Deploy auth settings and Firestore rules with `npx firebase-tools deploy --only auth,firestore:rules --project printerinneed-store`. The Firestore rules include public product reads and owner-only catalog changes.
 2. In Firebase Authentication settings, add `gaurav4080.github.io` to Authorized domains.
 3. Register the first owner account on the site. In Firebase Console → Authentication → Users, copy that account’s UID. In Firestore, create an `admins` document with that UID as its ID. This first owner record must be created in the Firebase Console.
 4. Sign in with the first owner account. Use the admin panel to assign retail/wholesale customer types and manage the shared wholesale rates. Other owners must register first, then an existing owner can grant them owner access in the admin panel.
 
-Only `customerType: "retail"` can be created through public registration. Firestore rules prevent a customer from changing their own type and allow only approved wholesale accounts or admins to read the wholesale rate collection. Owner access is stored in Firestore and is not listed in public site code. Replace the sample retail prices with confirmed prices before using quotes for sales.
+Only `customerType: "retail"` can be created through public registration. Firestore rules prevent a customer from changing their own type and allow only approved wholesale accounts or admins to read the wholesale rate collection. Owner access is stored in Firestore and is not listed in public site code.
