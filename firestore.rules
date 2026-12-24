@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isWholesale() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.customerType == 'wholesale';
+    }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'customerType', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.customerType == 'retail';
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['email', 'customerType', 'createdAt', 'updatedAt'])
+        && request.resource.data.customerType in ['retail', 'wholesale'];
+      allow delete: if false;
+    }
+
+    match /wholesalePrices/{productId} {
+      allow get, list: if isAdmin() || isWholesale();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['price', 'updatedAt'])
+        && request.resource.data.price is number
+        && request.resource.data.price >= 0;
+      allow delete: if isAdmin();
+    }
+  }
+}

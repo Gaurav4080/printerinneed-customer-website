@@ -33,4 +33,15 @@ Replace `ACCOUNT/REPOSITORY` with the repository path GitHub gives you. Add a ca
 - Confirm the business WhatsApp number in `app.js` before launch. The current number is formatted with India’s `+91` country code.
 - Add the final public URL, canonical link, sitemap, and a branded social preview image once the domain is set.
 
-The email and WhatsApp actions open drafts for the customer to send. The site does not submit or store orders on a server, accept payments, or authenticate customers. Quote items are stored only in the visitor’s browser.
+The email and WhatsApp actions open drafts for the customer to send. The quote list is stored only in the visitor’s browser. This site does not process payments.
+
+## Retail and wholesale account setup
+
+The Firebase project `printerinneed-store` is registered for this site. Its default Firestore database is in `asia-south2` (Delhi), with deletion protection enabled. Firebase Authentication uses email/password, and Firestore keeps the shared wholesale price list separate from public retail prices.
+
+1. Deploy auth settings and Firestore rules with `npx firebase-tools deploy --only auth,firestore:rules --project printerinneed-store`.
+2. In Firebase Authentication settings, add `gaurav4080.github.io` to Authorized domains.
+3. Create your owner account on the site. In Firebase Console → Firestore, create an empty document in the `admins` collection using that account’s Firebase Auth UID as the document ID. Admin documents cannot be created from the public site.
+4. Sign in with the owner account to assign retail/wholesale customer types and manage the shared wholesale rates.
+
+Only `customerType: "retail"` can be created through public registration. Firestore rules prevent a customer from changing their own type and allow only approved wholesale accounts or admins to read the wholesale rate collection. Replace the sample retail prices with confirmed prices before using quotes for sales.
